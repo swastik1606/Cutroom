@@ -48,7 +48,7 @@ export async function createClient(req, res) {
 export async function editClient(req, res) {
     let { name, phone, email, currency } = req.body
     const db = await getDb()
-    const clientId= req.params.id
+    const clientId = req.params.id
 
     const user = await db.get(`select * from users where user_id=?`, [req.session.user_id || 1])
     if (!user) {
@@ -56,7 +56,7 @@ export async function editClient(req, res) {
     }
 
     try {
-        console.log(email,phone)
+        console.log(email, phone)
         const client = await db.get(`select * from clients where client_id=?`, [clientId])
         if (!client) {
             return res.status(404).json({ error: "This client does not exist!" })
@@ -90,5 +90,46 @@ export async function editClient(req, res) {
 }
 
 export async function deleteClient() {
-    console.log('client deleted!')
+    const clientId = req.params.id
+    const db = await getDb()
+
+    try {
+        const user = await db.get(`select * from users where user_id=?`, [req.session.user_id])
+
+        if (!user) {
+            res.status(400).json({ error: "You need to be logged in to delete clients!" })
+        }
+
+        const client = await db.get(`select from clients where client_id=? and user_id=?`, [clientId, user.user_id])
+        if (!client) {
+            res.status(400).json({ error: "The client you are trying to delete doesn't exist!" })
+        }
+
+        await db.exec("BEGIN TRANSACTION")
+
+        await db.run(`delete from clients where client_id=? and user_id=?`, [client.client_id, user.user_id])
+
+        await db.exec("COMMIT")
+        await res.status(200).json({ message: "Client deleted!" })
+    } catch (err) {
+        console.log(err)
+        await db.exec("ROLLBACK")
+        await res.status(400).json({ error: "There was an error while deleteing your client!" })
+    }
+}
+
+export async function getClients(req, res) {
+    const db = await getDb()
+
+    try {
+        const user = await db.get(`select * from users where user_id=?`, [req.session.user_id || 1])
+        if (!user) {
+            res.status(400).json({ error: "You need to be logged in to view your clients!" })
+        }
+        const clients = await db.get(`select * from clients where user_id=?`, user.user_id)
+        return res.status(200).json(clients)
+    } catch (err) {
+        console.log(err)
+        res.status(400).json({ error: "There was an error while fetching your clients!" })
+    }
 }
